@@ -9,7 +9,7 @@ use log::info;
 use reqwest;
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::Value;
 use std::{
     collections::{HashMap, VecDeque},
     error::Error,
