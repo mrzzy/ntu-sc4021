@@ -9,5 +9,5 @@ Load the dataset using the Hugging Face datasets library:
 ```python
 from datasets import load_dataset
 
-dataset = load_dataset("path/to/dataset")
+dataset = load_dataset("mrzzy/ntu-sc4021-dataset")
 ```
