@@ -23,7 +23,7 @@ Cargo.lock
 
 ### Application: Scraper ###
 # scraper dataset default output file
-scraper/devto/out.json
+out.json
 
 ### Development Tools ###
 # Vim sessions
