@@ -8,13 +8,59 @@ use backoff::future::retry;
 use log::info;
 use reqwest;
 use reqwest::header::HeaderMap;
-use serde::Deserialize;
-use std::error::Error;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, value::RawValue};
+use std::{
+    collections::{HashMap, VecDeque},
+    error::Error,
+};
 
-#[derive(Debug, Deserialize)]
+/// Flattens children comments of the given comment.
+///
+/// # Arguments
+/// * `comment` - Comment with potential nested child comments to flatten
+///
+/// # Returns
+///
+/// A vector of all comments in the thread, including the original comment and all nested children.
+fn flatten_comments(comment: &Comment) -> Vec<Comment> {
+    // queue of nested comments to be flattened
+    let mut nested = VecDeque::new();
+    nested.push_back(comment);
+
+    // iteratively flatten nested comments using breadth-first traversal
+    let mut flattened = vec![];
+    while let Some(comment) = nested.pop_front() {
+        comment
+            .children
+            .iter()
+            .for_each(|child| nested.push_back(&child));
+
+        // copy comment contents without children to remove links to children
+        flattened.push(Comment {
+            children: vec![],
+            contents: comment.contents.clone(),
+        });
+    }
+    flattened
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Comment {
+    /// Child comments nested under this comment, if any
+    pub children: Vec<Comment>,
+    /// All other comment fields as scraped from the dev.to API
+    #[serde(flatten)]
+    pub contents: HashMap<String, Value>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Article {
     pub id: u32,
     pub comments_count: u32,
+    /// All other comment fields as scraped from the dev.to API
+    #[serde(flatten)]
+    pub contents: HashMap<String, Value>,
 }
 
 /// dev.to API client for fetching articles and comments.
@@ -74,7 +120,7 @@ impl DevTo {
     /// # Errors
     ///
     /// Returns an error if the URL is invalid or the API request fails.
-    pub async fn article(&self, url: &str) -> Result<String, Box<dyn Error>> {
+    pub async fn article(&self, url: &str) -> Result<Article, Box<dyn Error>> {
         let (username, slug) = self.parse_url(url)?;
         let result = retry(backoff::backoff::Stop {}, async || {
             let url = format!(
@@ -85,15 +131,15 @@ impl DevTo {
             );
             info!("DevTo: fetching article: url={}", url);
 
-            let article_json = self
+            let article = self
                 .client
                 .get(&url)
                 .send()
                 .await?
                 .error_for_status()?
-                .text()
+                .json::<Article>()
                 .await?;
-            Ok(article_json)
+            Ok(article)
         })
         .await?;
         Ok(result)
@@ -110,23 +156,27 @@ impl DevTo {
     ///
     /// # Returns
     ///
-    /// Returns a vector of comment threads with nested children.
+    /// Returns a vector of flattened comment threads
     ///
     /// # Errors
     ///
     /// Returns an error if the API request fails.
-    pub async fn comments(&self, article_id: u32) -> Result<String, Box<dyn Error>> {
+    pub async fn comments(&self, article_id: u32) -> Result<Vec<Comment>, Box<dyn Error>> {
         let result = retry(ExponentialBackoff::default(), async || {
             let url = format!("{}/comments?a_id={}", self.api, article_id);
             info!("DevTo: fetching comments: url={}", url);
-            let comments = self
+            let comments: Vec<Comment> = self
                 .client
                 .get(&url)
                 .send()
                 .await?
                 .error_for_status()?
-                .text()
-                .await?;
+                .json::<Vec<Comment>>()
+                .await?
+                .iter()
+                // flatten nested comment threads
+                .flat_map(flatten_comments)
+                .collect();
             Ok(comments)
         })
         .await?;
@@ -173,5 +223,27 @@ mod tests {
 
         let result = client.parse_url("https://dev.to/username");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_flatten_comments() {
+        let comment = Comment {
+            contents: HashMap::new(),
+            children: vec![
+                Comment {
+                    contents: HashMap::new(),
+                    children: vec![],
+                },
+                Comment {
+                    contents: HashMap::new(),
+                    children: vec![Comment {
+                        contents: HashMap::new(),
+                        children: vec![],
+                    }],
+                },
+            ],
+        };
+        let flattened = flatten_comments(&comment);
+        assert_eq!(flattened.len(), 4);
     }
 }

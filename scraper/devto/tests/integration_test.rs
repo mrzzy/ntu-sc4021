@@ -44,12 +44,12 @@ fn test_devto() -> devto_api::DevTo {
 
 #[tokio::test]
 async fn test_devto_article() {
-    assert!(test_devto()
+    assert_eq!(test_devto()
         .article(
             "https://dev.to/ujja/how-devto-became-my-comfortable-corner-of-the-internet-and-my-new-year-resolution-54h8",
         )
         .await
-        .unwrap().len() > 0);
+        .unwrap().id, 3234399);
 }
 
 #[tokio::test]

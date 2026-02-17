@@ -3,11 +3,11 @@
  * dev.to Scraper
  */
 
-use crate::devto_api::{Article, DevTo};
+use crate::devto_api::{Article, Comment, DevTo};
 use crate::searxng::CrawlResult;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
-use serde_json::{self, value::RawValue};
+use serde_json;
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::path::Path;
@@ -25,9 +25,9 @@ pub struct DatasetEntry {
     /// Origin query used to derive the direct query used to find the Article
     pub origin: String,
     /// Scraped JSON content from the dev.to artlce
-    pub article: Box<RawValue>,
+    pub article: Article,
     /// Scraped JSON comments from the dev.to article.
-    pub comments: Vec<Box<RawValue>>,
+    pub comments: Vec<Comment>,
 }
 
 /// Fetches a single article entry and its comments from the dev.to API.
@@ -49,20 +49,12 @@ pub struct DatasetEntry {
 /// Panics if writing article or comment files fails.
 pub async fn fetch_entry(result: &CrawlResult, api: &DevTo) -> Option<DatasetEntry> {
     let CrawlResult { url, query, origin } = result;
-    // fetch article json
-    let article_json = match api.article(&url).await {
-        Ok(json) => json,
-        Err(e) => {
-            warn!("Failed to fetch article, skipping: url={} err={}", url, e);
-            return None;
-        }
-    };
-    // parse article metadata
-    let article = match serde_json::from_str::<Article>(&article_json) {
+    // fetch & parse article json
+    let article = match api.article(&url).await {
         Ok(article) => article,
         Err(e) => {
             warn!(
-                "Failed to parse article JSON, skipping: url={} err={}",
+                "Failed to fetch or parse article, skipping: url={} err={}",
                 url, e
             );
             return None;
@@ -71,16 +63,7 @@ pub async fn fetch_entry(result: &CrawlResult, api: &DevTo) -> Option<DatasetEnt
 
     let comments = if article.comments_count > 0 {
         match api.comments(article.id).await {
-            Ok(json) => match serde_json::from_str::<Vec<Box<RawValue>>>(&json) {
-                Ok(parsed) => parsed,
-                Err(e) => {
-                    warn!(
-                        "Failed to parse comments JSON, skipping comments for article: article_id={} err={}",
-                        article.id, e
-                    );
-                    vec![]
-                }
-            },
+            Ok(comments) => comments,
             Err(e) => {
                 warn!(
                     "Failed to fetch comments, skipping comments for article: article_id={} err={}",
@@ -97,8 +80,8 @@ pub async fn fetch_entry(result: &CrawlResult, api: &DevTo) -> Option<DatasetEnt
         url: url.clone(),
         query: query.clone(),
         origin: origin.clone(),
-        article: RawValue::from_string(article_json).unwrap(),
-        comments,
+        article: article,
+        comments: (comments),
     })
 }
 
