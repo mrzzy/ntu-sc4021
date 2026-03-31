@@ -254,8 +254,7 @@ lookup time.
 
 **Source:** [SenticNet microtext normalisation dictionary](https://github.com/SenticNet/microtext-normalization)
 
-**Used by:** `preprocess.py` (pipeline step 1) and the subjectivity/polarity
-notebooks for the microtext-clean ablation condition.
+**Used by:** subjectivity notebooks for the microtext-clean ablation condition.
 
 **Effect on the pipeline:** 48% of chunk texts are modified by at least one
 microtext expansion. The preprocessing ablation in the subjectivity notebook
