@@ -1,0 +1,64 @@
+
+  [preprocess.py] article_chunks.csv
+    Records processed : 52,961
+    Elapsed time      : 10.67s
+    Throughput        : 4,962 records/s
+
+  [preprocess.py] comment_chunks.csv
+    Records processed : 4,414
+    Elapsed time      : 0.89s
+    Throughput        : 4,977 records/s
+
+==================================================
+[preprocess.py] Overall — 2026-03-31 12:10:51
+  Total records     : 57,375
+  Total elapsed     : 13.32s
+  Overall throughput: 4,307 records/s
+
+Scalability note: preprocessing is CPU-bound and single-threaded.
+  Estimated time for 10x dataset (~573,750 records): ~133.2s
+  For larger corpora, parallelise with multiprocessing.Pool.
+==================================================
+
+  [subjectivity-classifier.py] article_chunks_clean.csv
+    Records classified : 52,961
+    Elapsed time       : 2.62s
+    Throughput         : 20,197 records/s
+
+  [subjectivity-classifier.py] comment_chunks_clean.csv
+    Records classified : 4,414
+    Elapsed time       : 0.25s
+    Throughput         : 17,622 records/s
+
+==================================================
+[subjectivity-classifier.py] Overall — 2026-03-31 12:11:09
+  Total records classified : 57,375
+  Total elapsed time       : 4.56s
+  Overall throughput       : 12,588 records/s
+
+Scalability note: TF-IDF + LinearSVC inference is CPU-bound.
+  Estimated time for 10x dataset (~573,750 records): ~45.6s
+==================================================
+
+  [polarity-classifier.py] article_chunks_subjectivity.csv
+    Total records     : 52,961
+    Opinionated rows  : 6,656  (12.6% classified)
+    Elapsed time      : 661.65s
+    Throughput        : 10.1 records/s  (opinionated rows only)
+
+  [polarity-classifier.py] comment_chunks_subjectivity.csv
+    Total records     : 4,414
+    Opinionated rows  : 810  (18.4% classified)
+    Elapsed time      : 72.37s
+    Throughput        : 11.2 records/s  (opinionated rows only)
+
+==================================================
+[polarity-classifier.py] Overall — 2026-03-31 12:24:09
+  Total records processed  : 57,375
+  Opinionated rows scored  : 7,466
+  Total elapsed time       : 735.97s
+  Overall throughput       : 10.1 records/s
+
+Scalability note: zero-shot inference runs on GPU in batches of 16.
+  Estimated time for 10x opinionated rows (~74,660): ~7359.7s
+==================================================
