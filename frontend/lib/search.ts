@@ -8,24 +8,20 @@ export const PER_PAGE = 20;
 export async function fetchResults(
   query: string,
   page: number = 1,
-  sortBy?: string
 ): Promise<SearchResponse> {
   const params = new URLSearchParams({
     q: query,
     query_by: "chunk_text",
     page: String(page),
     per_page: String(PER_PAGE),
+    facet_by: "polarity,subjectivity,tag_list",
   });
-
-  if (sortBy) params.set("sort_by", sortBy);
 
   const res = await fetch(`${BASE_URL}?${params.toString()}`, {
     headers: { "X-TYPESENSE-API-KEY": API_KEY },
   });
 
-  if (!res.ok) {
+  if (!res.ok)
     throw new Error(`Search failed: ${res.status} ${res.statusText}`);
-  }
-
   return res.json() as Promise<SearchResponse>;
 }

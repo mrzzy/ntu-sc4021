@@ -32,8 +32,17 @@ export interface SearchHit {
   };
 }
 
+export interface FacetCount {
+  field_name: string;
+  counts: {
+    value: string;
+    count: number;
+  }[];
+}
+
 export interface SearchResponse {
   hits: SearchHit[];
   found: number;
   search_time_ms: number;
+  facet_counts: FacetCount[];
 }

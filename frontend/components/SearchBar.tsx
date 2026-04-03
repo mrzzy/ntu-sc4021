@@ -18,38 +18,41 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="w-full max-w-2xl flex flex-col items-center gap-3">
-      {/* Search input */}
+    <form onSubmit={handleSubmit} className="w-full max-w-2xl">
       <div className="relative w-full">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+        {/* Search icon on the left */}
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
+
+        {/* Input */}
         <input
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Search opinions..."
           disabled={isLoading}
-          className="w-full pl-10 pr-4 py-3 rounded-full border border-gray-200
+          className="w-full pl-10 pr-36 py-3 rounded-full border border-gray-200
                      bg-white text-gray-900 placeholder-gray-400 text-sm shadow-sm
                      focus:outline-none focus:ring-2 focus:ring-violet-400
                      disabled:opacity-60"
         />
-      </div>
 
-      {/* Search button */}
-      <button
-        type="submit"
-        disabled={isLoading || !value.trim()}
-        className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-violet-600
-                   text-white text-sm font-medium shadow-sm hover:bg-violet-700
-                   disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {isLoading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : (
-          <Bot className="w-4 h-4" />
-        )}
-        {isLoading ? "Searching…" : "Search"}
-      </button>
+        {/* Search button */}
+        <button
+          type="submit"
+          disabled={isLoading || !value.trim()}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2
+                     flex items-center gap-1.5 px-4 py-1.5 rounded-full
+                     bg-violet-600 text-white text-sm font-medium
+                     hover:bg-violet-700 disabled:opacity-50
+                     disabled:cursor-not-allowed transition-colors"
+        >
+          {isLoading
+            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            : <Bot className="w-3.5 h-3.5" />
+          }
+          {isLoading ? "Searching…" : "Search"}
+        </button>
+      </div>
     </form>
   );
 }
