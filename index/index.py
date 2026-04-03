@@ -34,9 +34,9 @@ if __name__ == "__main__":
         # only indexed fields are listed in collection schema
         "fields": [
             {"name": "chunk_text", "type": "string"},
-            {"name": "subjectivity", "type": "string"},
-            {"name": "polarity", "type": "string"},
-            {"name": "tag_list", "type": "string[]", "optional": True},
+            {"name": "subjectivity", "type": "string", "facet": True},
+            {"name": "polarity", "type": "string", "facet": True},
+            {"name": "tag_list", "type": "string[]", "optional": True, "facet": True},
             {"name": "created_at", "type": "int64"},
         ],
         "default_sorting_field": "created_at",
