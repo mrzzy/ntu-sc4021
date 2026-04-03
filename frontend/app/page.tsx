@@ -175,32 +175,32 @@ export default function Home() {
             <p className="text-sm">Enter a query above to search opinions</p>
           </div>
         )}
-      </div>
 
-      {/* Loading spinner */}
-      {loading && (
-        <div className="flex justify-center py-20">
-          <div className="w-8 h-8 border-4 border-violet-100 border-t-violet-600 rounded-full animate-spin" />
-        </div>
-      )}
-
-      {/* Error */}
-      {error && !loading && (
-        <div className="max-w-2xl mx-auto px-4">
-          <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
-            {error}
+        {/* Loading spinner */}
+        {loading && (
+          <div className="flex justify-center py-20">
+            <div className="w-8 h-8 border-4 border-violet-100 border-t-violet-600 rounded-full animate-spin" />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* No results */}
-      {results !== null && results.length === 0 && !loading && (
-        <div className="text-center py-20">
-          <p className="text-sm text-gray-400">
-            No results found. Try a different query.
-          </p>
-        </div>
-      )}
+        {/* Error */}
+        {error && !loading && (
+          <div className="max-w-2xl mx-auto px-4">
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
+              {error}
+            </div>
+          </div>
+        )}
+
+        {/* No results */}
+        {results !== null && results.length === 0 && !loading && (
+          <div className="text-center py-20">
+            <p className="text-sm text-gray-400">
+              No results found. Try a different query.
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Results section */}
       {hasResults && !loading && (
