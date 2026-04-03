@@ -4,7 +4,7 @@ import httpx
 import time
 
 # Typesense configuration
-TYPESENSE_HOST = "http://localhost:8081"
+TYPESENSE_HOST = "http://localhost:8108"
 TYPESENSE_COLLECTION = "chunks"
 API_KEY = os.environ.get("TYPESENSE_API_KEY")
 
