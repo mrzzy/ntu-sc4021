@@ -43,7 +43,7 @@ async def run_query(client, query, collection, iterations=5):
         response = await client.get(
             f"{TYPESENSE_HOST}/collections/{collection}/documents/search",
             headers=HEADERS,
-            params={"q": query, "query_by": "content"},  # Adjust field
+            params={"q": query, "query_by": "chunk_text"},
         )
         elapsed = time.time() - start
         latencies.append(elapsed)
