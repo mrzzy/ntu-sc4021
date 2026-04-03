@@ -22,11 +22,7 @@ Next.js frontend for the AI/LLM Opinion Search Engine.
 pnpm install
 ```
 
-Copy the environment file and fill in the API key:
-
-```bash
-cp .env.example .env.local
-```
+Create the environment file in the root directory of /frontend and fill in the API key:
 
 `.env.local`:
 
