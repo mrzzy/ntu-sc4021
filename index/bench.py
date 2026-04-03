@@ -5,11 +5,11 @@ import time
 
 # Typesense configuration
 TYPESENSE_HOST = "http://localhost:8081"
-TYPESENSE_COLLECTION = "chunks"  # Replace with your collection
-API_KEY = os.environ.get("TYPESENSE_API_TOKEN")
+TYPESENSE_COLLECTION = "chunks"
+API_KEY = os.environ.get("TYPESENSE_API_KEY")
 
 if API_KEY is None:
-    raise ValueError("TYPESENSE_API_TOKEN environment variable is not set")
+    raise ValueError("TYPESENSE_API_KEY environment variable is not set")
 
 HEADERS = {
     "X-TYPESENSE-API-KEY": API_KEY,
@@ -35,6 +35,7 @@ queries = [
     "LLM software engineer survey results",
 ]
 
+
 async def run_query(client, query, collection, iterations=5):
     latencies = []
     for _ in range(iterations):
@@ -42,7 +43,7 @@ async def run_query(client, query, collection, iterations=5):
         response = await client.get(
             f"{TYPESENSE_HOST}/collections/{collection}/documents/search",
             headers=HEADERS,
-            params={"q": query, "query_by": "content"}  # Adjust field
+            params={"q": query, "query_by": "content"},  # Adjust field
         )
         elapsed = time.time() - start
         latencies.append(elapsed)
@@ -50,6 +51,7 @@ async def run_query(client, query, collection, iterations=5):
             print(f"Warning: query '{query}' returned {response.status_code}")
     avg_latency = sum(latencies) / iterations
     return query, avg_latency, latencies
+
 
 async def main():
     async with httpx.AsyncClient(timeout=30.0) as client:
@@ -61,6 +63,7 @@ async def main():
         print(f"  Average latency: {avg_latency*1000:.2f} ms")
         print(f"  Individual latencies: {[f'{l*1000:.2f} ms' for l in latencies]}")
         print("-" * 60)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
