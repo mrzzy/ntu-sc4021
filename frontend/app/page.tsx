@@ -93,13 +93,31 @@ export default function Home() {
     return [1, "…", current - 1, current, current + 1, "…", total];
   }
 
+  function handleReset() {
+    setResults(null);
+    setResultCount(null);
+    setSearchTime(null);
+    setCurrentQuery("");
+    setPage(1);
+    setSentimentFilter("all");
+    setSubjectivityFilter("all");
+    setActiveTag(null);
+    setFacetCounts([]);
+    setShowStats(false);
+    setError(null);
+  }
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="min-h-screen bg-white">
       {/* Navbar */}
       <nav className="border-b border-gray-100 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+        <button
+          onClick={() => {
+            handleReset();
+          }}
+          className="flex items-center gap-2.5 cursor-pointer focus:outline-none"
+        >
           <div className="w-8 h-8 rounded-lg flex items-center justify-center">
             <img
               src="/logo.jpg"
@@ -110,11 +128,9 @@ export default function Home() {
           <span className="text-sm font-semibold text-gray-900">
             AI/LLM Dev Opinion Retrieval System
           </span>
-        </div>
+        </button>
         <div className="flex items-center gap-3">
-            <span className="text-sm text-gray-400">
-              SC4021 - Group 31
-            </span>
+          <span className="text-sm text-gray-400">SC4021 - Group 31</span>
         </div>
       </nav>
 
@@ -126,14 +142,21 @@ export default function Home() {
             : "justify-center min-h-[calc(100vh-52px)]"
         }`}
       >
-        <img
-  src="/logo.jpg"
-  alt="AI/LLM Insights"
-  className="mb-8 h-16 w-auto object-contain"
-/>
-        <h1 className="text-3xl font-bold text-gray-900 mb-8 text-center">
-          Dev Opinions on AI/LLM Tools
-        </h1>
+        <button
+          onClick={() => {
+            handleReset();
+          }}
+          className="flex flex-col items-center mb-0 cursor-pointer"
+        >
+          <img
+            src="/logo.jpg"
+            alt="AI/LLM Insights"
+            className="mb-4 h-16 w-auto object-contain"
+          />
+          <h1 className="text-3xl font-bold text-gray-900 mb-8 text-center">
+            Dev Opinions on AI/LLM Tools
+          </h1>
+        </button>
         <SearchBar onSearch={handleSearch} isLoading={loading} />
 
         {/* Empty state — tucked right below the search bar */}
