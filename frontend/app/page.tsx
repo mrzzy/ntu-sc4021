@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import SearchBar from "@/components/SearchBar";
 import ResultCard from "@/components/ResultCard";
 import { fetchResults, PER_PAGE } from "@/lib/search";
+import type { SearchFilters } from "@/lib/search";
 import type { SearchHit, FacetCount } from "@/types/search";
 import StatsRow from "@/components/StatsRow";
 
@@ -15,75 +16,129 @@ export default function Home() {
   const [resultCount, setResultCount] = useState<number | null>(null);
   const [currentQuery, setCurrentQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [sentimentFilter, setSentimentFilter] = useState("all");
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [facetCounts, setFacetCounts] = useState<FacetCount[]>([]);
   const [showStats, setShowStats] = useState(false);
-  const [subjectivityFilter, setSubjectivityFilter] = useState("all");
+
+  // ── Server-side filters ──────────────────────────────────────────
+  const [sentimentFilter, setSentimentFilter] = useState<
+    "" | "positive" | "negative"
+  >("");
+  const [subjectivityFilter, setSubjectivityFilter] = useState<
+    "" | "subjective" | "objective"
+  >("");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // ─────────────────────────────────────────────────────────────────
 
   const totalPages = resultCount ? Math.ceil(resultCount / PER_PAGE) : 1;
-
-  const allTags = useMemo(() => {
-    if (!results) return [];
-    const tags = new Set<string>();
-    results.forEach(({ document: doc }) =>
-      (doc.tag_list ?? []).forEach((t) => tags.add(t)),
-    );
-    return Array.from(tags).sort();
-  }, [results]);
-
-  const filteredResults = useMemo(() => {
-    if (!results) return [];
-    return results.filter(({ document: doc }) => {
-      const matchPolarity =
-        sentimentFilter === "all" || doc.polarity === sentimentFilter;
-      const matchSubjectivity =
-        subjectivityFilter === "all" || doc.subjectivity === subjectivityFilter;
-      const matchTag = !activeTag || (doc.tag_list ?? []).includes(activeTag);
-      return matchPolarity && matchSubjectivity && matchTag;
-    });
-  }, [results, sentimentFilter, subjectivityFilter, activeTag]);
-
   const hasResults = results !== null && results.length > 0;
 
-  // ── Handlers ──────────────────────────────────────────────────────────────
+  // Tags come from facet counts (server-provided), not from scanning results
+  const allTags = useMemo(() => {
+    const tagFacet = facetCounts.find((f) => f.field_name === "tag_list");
+    if (!tagFacet) return [];
+    return tagFacet.counts
+      .slice()
+      .sort((a, b) => b.count - a.count)
+      .map((c) => c.value);
+  }, [facetCounts]);
 
-  async function loadPage(query: string, targetPage: number) {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchResults(query, targetPage);
-      setResults(data.hits ?? []);
-      setSearchTime(data.search_time_ms);
-      setResultCount(data.found);
-      setFacetCounts(data.facet_counts ?? []);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setResults(null);
-    } finally {
-      setLoading(false);
-    }
+  // ── Core API call ─────────────────────────────────────────────────
+
+  const loadPage = useCallback(
+    async (query: string, targetPage: number, filters: SearchFilters) => {
+      if (!query) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await fetchResults(query, targetPage, filters);
+        setResults(data.hits ?? []);
+        setSearchTime(data.search_time_ms);
+        setResultCount(data.found);
+        setFacetCounts(data.facet_counts ?? []);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Something went wrong.");
+        setResults(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  // Helper to build the current filters object
+  function buildFilters(): SearchFilters {
+    return {
+      polarity: sentimentFilter || undefined,
+      subjectivity: subjectivityFilter || undefined,
+      tag: activeTag ?? undefined,
+      dateFrom: dateFrom
+        ? Math.floor(new Date(dateFrom).getTime() / 1000)
+        : undefined,
+      dateTo: dateTo
+        ? Math.floor(new Date(dateTo + "T23:59:59").getTime() / 1000)
+        : undefined,
+    };
   }
 
+  // ── Effects ───────────────────────────────────────────────────────
+
+  // Re-fetch when page changes (query stays the same)
+  useEffect(() => {
+    if (!currentQuery) return;
+    loadPage(currentQuery, page, buildFilters());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
+  // Re-fetch from page 1 when any filter changes
+  useEffect(() => {
+    if (!currentQuery) return;
+    setPage(1);
+    loadPage(currentQuery, 1, buildFilters());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentimentFilter, subjectivityFilter, activeTag, dateFrom, dateTo]);
+
+  // ── Handlers ──────────────────────────────────────────────────────
+
   async function handleSearch(query: string) {
-    setCurrentQuery(query);
-    setSentimentFilter("all");
+    // Reset all filters on a new search
+    setSentimentFilter("");
+    setSubjectivityFilter("");
     setActiveTag(null);
-    setSubjectivityFilter("all");
+    setDateFrom("");
+    setDateTo("");
     setShowStats(false);
     setPage(1);
-    await loadPage(query, 1);
+    setCurrentQuery(query);
+    // Fire immediately with clean filters
+    await loadPage(query, 1, {});
   }
 
   async function handlePageChange(newPage: number) {
     setPage(newPage);
-    await loadPage(currentQuery, newPage);
+    // The page useEffect above handles the API call
   }
 
-  // ── Pagination helper ─────────────────────────────────────────────────────
+  function handleReset() {
+    setResults(null);
+    setResultCount(null);
+    setSearchTime(null);
+    setCurrentQuery("");
+    setPage(1);
+    setSentimentFilter("");
+    setSubjectivityFilter("");
+    setActiveTag(null);
+    setFacetCounts([]);
+    setShowStats(false);
+    setError(null);
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  // ── Pagination helper ─────────────────────────────────────────────
 
   function getPageNumbers(current: number, total: number): (number | "…")[] {
     if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -93,29 +148,14 @@ export default function Home() {
     return [1, "…", current - 1, current, current + 1, "…", total];
   }
 
-  function handleReset() {
-    setResults(null);
-    setResultCount(null);
-    setSearchTime(null);
-    setCurrentQuery("");
-    setPage(1);
-    setSentimentFilter("all");
-    setSubjectivityFilter("all");
-    setActiveTag(null);
-    setFacetCounts([]);
-    setShowStats(false);
-    setError(null);
-  }
-  // ── Render ────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────
 
   return (
     <div className="min-h-screen bg-white">
       {/* Navbar */}
       <nav className="border-b border-gray-100 px-6 py-3 flex items-center justify-between">
         <button
-          onClick={() => {
-            handleReset();
-          }}
+          onClick={handleReset}
           className="flex items-center gap-2.5 cursor-pointer focus:outline-none"
         >
           <div className="w-8 h-8 rounded-lg flex items-center justify-center">
@@ -134,7 +174,7 @@ export default function Home() {
         </div>
       </nav>
 
-      {/* Hero + Search + Empty state */}
+      {/* Hero + Search */}
       <div
         className={`flex flex-col items-center px-4 transition-all duration-300 ${
           hasResults || loading
@@ -143,9 +183,7 @@ export default function Home() {
         }`}
       >
         <button
-          onClick={() => {
-            handleReset();
-          }}
+          onClick={handleReset}
           className="flex flex-col items-center mb-0 cursor-pointer"
         >
           <img
@@ -159,7 +197,6 @@ export default function Home() {
         </button>
         <SearchBar onSearch={handleSearch} isLoading={loading} />
 
-        {/* Empty state — tucked right below the search bar */}
         {results === null && !loading && !error && (
           <div className="flex flex-col items-center mt-8 text-gray-400">
             <svg
@@ -176,14 +213,12 @@ export default function Home() {
           </div>
         )}
 
-        {/* Loading spinner */}
         {loading && (
           <div className="flex justify-center py-20">
             <div className="w-8 h-8 border-4 border-violet-100 border-t-violet-600 rounded-full animate-spin" />
           </div>
         )}
 
-        {/* Error */}
         {error && !loading && (
           <div className="max-w-2xl mx-auto px-4">
             <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
@@ -192,7 +227,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* No results */}
         {results !== null && results.length === 0 && !loading && (
           <div className="text-center py-20">
             <p className="text-sm text-gray-400">
@@ -244,14 +278,55 @@ export default function Home() {
             {/* Sidebar */}
             <div className="w-44 shrink-0">
               <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-6">
+                {/* Date Range */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-2">
+                    Date Range
+                  </p>
+                  <div className="space-y-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-gray-400">From</label>
+                      <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                        className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-600
+                                   focus:outline-none focus:ring-2 focus:ring-violet-400"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-gray-400">To</label>
+                      <input
+                        type="date"
+                        value={dateTo}
+                        onChange={(e) => setDateTo(e.target.value)}
+                        className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-600
+                                   focus:outline-none focus:ring-2 focus:ring-violet-400"
+                      />
+                    </div>
+                    {(dateFrom || dateTo) && (
+                      <button
+                        onClick={() => {
+                          setDateFrom("");
+                          setDateTo("");
+                        }}
+                        className="text-xs text-violet-500 hover:text-violet-700 underline"
+                      >
+                        Clear dates
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sentiment */}
                 <div>
                   <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-2">
                     Sentiment
                   </p>
                   <div className="space-y-0.5">
-                    {(["all", "positive", "negative"] as const).map((s) => (
+                    {(["", "positive", "negative"] as const).map((s) => (
                       <button
-                        key={s}
+                        key={s || "all"}
                         onClick={() => setSentimentFilter(s)}
                         className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${
                           sentimentFilter === s
@@ -259,21 +334,23 @@ export default function Home() {
                             : "text-gray-600 hover:bg-gray-50"
                         }`}
                       >
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                        {s === ""
+                          ? "All"
+                          : s.charAt(0).toUpperCase() + s.slice(1)}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Subjectivity filter */}
+                {/* Subjectivity */}
                 <div>
                   <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-2">
                     Subjectivity
                   </p>
                   <div className="space-y-0.5">
-                    {(["all", "subjective", "objective"] as const).map((s) => (
+                    {(["", "subjective", "objective"] as const).map((s) => (
                       <button
-                        key={s}
+                        key={s || "all"}
                         onClick={() => setSubjectivityFilter(s)}
                         className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${
                           subjectivityFilter === s
@@ -281,12 +358,15 @@ export default function Home() {
                             : "text-gray-600 hover:bg-gray-50"
                         }`}
                       >
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                        {s === ""
+                          ? "All"
+                          : s.charAt(0).toUpperCase() + s.slice(1)}
                       </button>
                     ))}
                   </div>
                 </div>
 
+                {/* Tags */}
                 {allTags.length > 0 && (
                   <div>
                     <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-2">
@@ -316,7 +396,6 @@ export default function Home() {
 
             {/* Results grid */}
             <div className="flex-1 min-w-0">
-              {/* Stats bar */}
               <div className="flex items-center justify-between mb-4 px-0.5">
                 <p className="text-sm text-gray-400">
                   Showing {(page - 1) * PER_PAGE + 1}–
@@ -340,13 +419,13 @@ export default function Home() {
                 )}
               </div>
 
-              {filteredResults.length === 0 ? (
+              {results.length === 0 ? (
                 <p className="text-sm text-gray-400 py-8 text-center">
                   No results match the current filter.
                 </p>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
-                  {filteredResults.map((hit, i) => (
+                  {results.map((hit, i) => (
                     <ResultCard key={`${hit.document.id}-${i}`} hit={hit} />
                   ))}
                 </div>
@@ -355,7 +434,6 @@ export default function Home() {
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-1 mt-8">
-                  {/* Prev */}
                   <button
                     onClick={() => handlePageChange(page - 1)}
                     disabled={page === 1}
@@ -364,8 +442,6 @@ export default function Home() {
                   >
                     ←
                   </button>
-
-                  {/* Page numbers */}
                   {getPageNumbers(page, totalPages).map((p, i) =>
                     p === "…" ? (
                       <span
@@ -388,8 +464,6 @@ export default function Home() {
                       </button>
                     ),
                   )}
-
-                  {/* Next */}
                   <button
                     onClick={() => handlePageChange(page + 1)}
                     disabled={page === totalPages}
