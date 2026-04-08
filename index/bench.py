@@ -4,7 +4,7 @@ import httpx
 import time
 
 # Typesense configuration
-TYPESENSE_HOST = "http://localhost:8108"
+TYPESENSE_HOST = "http://index.sc4021.mrzzy.co:8108"
 TYPESENSE_COLLECTION = "chunks"
 API_KEY = os.environ.get("TYPESENSE_API_KEY")
 
@@ -36,7 +36,7 @@ queries = [
 ]
 
 
-async def run_query(client, query, collection, iterations=5):
+async def run_query(client, query, collection, iterations=30):
     latencies = []
     for _ in range(iterations):
         start = time.time()
@@ -63,6 +63,11 @@ async def main():
         print(f"  Average latency: {avg_latency*1000:.2f} ms")
         print(f"  Individual latencies: {[f'{l*1000:.2f} ms' for l in latencies]}")
         print("-" * 60)
+    print(
+        "Average latency across all queries: {:.2f} ms".format(
+            sum(avg for _, avg, _ in results) / len(results) * 1000
+        )
+    )
 
 
 if __name__ == "__main__":
