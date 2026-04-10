@@ -19,30 +19,45 @@ export default function Home() {
   const [facetCounts, setFacetCounts] = useState<FacetCount[]>([]);
   const [showStats, setShowStats] = useState(false);
 
-  // ── Server-side filters ──────────────────────────────────────────
-  const [sentimentFilter, setSentimentFilter] = useState<
-    "" | "positive" | "negative"
-  >("");
-  const [subjectivityFilter, setSubjectivityFilter] = useState<
-    "" | "subjective" | "objective"
-  >("");
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  // ── Pending filters (sidebar selections) ────────
+  const [pendingSentiment, setPendingSentiment] = useState<"" | "positive" | "negative">("");
+  const [pendingSubjectivity, setPendingSubjectivity] = useState<"" | "subjective" | "objective">("");
+  const [pendingTag, setPendingTag] = useState<string | null>(null);
+  const [pendingDateFrom, setPendingDateFrom] = useState("");
+  const [pendingDateTo, setPendingDateTo] = useState("");
+
+  const [appliedSentiment, setAppliedSentiment] = useState<"" | "positive" | "negative">("");
+  const [appliedSubjectivity, setAppliedSubjectivity] = useState<"" | "subjective" | "objective">("");
+  const [appliedTag, setAppliedTag] = useState<string | null>(null);
+  const [appliedDateFrom, setAppliedDateFrom] = useState("");
+  const [appliedDateTo, setAppliedDateTo] = useState("");
 
   // ─────────────────────────────────────────────────────────────────
 
   const totalPages = resultCount ? Math.ceil(resultCount / PER_PAGE) : 1;
   const hasResults = results !== null && results.length > 0;
 
-  // Tags come from facet counts (server-provided), not from scanning results
+  const hasPendingChanges =
+    pendingSentiment !== appliedSentiment ||
+    pendingSubjectivity !== appliedSubjectivity ||
+    pendingTag !== appliedTag ||
+    pendingDateFrom !== appliedDateFrom ||
+    pendingDateTo !== appliedDateTo;
+
+  // Tags from server facet counts
   const allTags = useMemo(() => {
     const tagFacet = facetCounts.find((f) => f.field_name === "tag_list");
     if (!tagFacet) return [];
-    return tagFacet.counts
-      .slice()
-      .sort((a, b) => b.count - a.count)
-      .map((c) => c.value);
+
+    const merged = new Map<string, number>();
+    for (const { value, count } of tagFacet.counts) {
+      const key = value.toLowerCase().trim();
+      merged.set(key, (merged.get(key) ?? 0) + count);
+    }
+
+    return Array.from(merged.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([key]) => key);
   }, [facetCounts]);
 
   // ── Core API call ─────────────────────────────────────────────────
@@ -69,57 +84,62 @@ export default function Home() {
     [],
   );
 
-  // Helper to build the current filters object
-  function buildFilters(): SearchFilters {
+  // Builds filters from the APPLIED state (used for page changes)
+  function buildAppliedFilters(): SearchFilters {
     return {
-      polarity: sentimentFilter || undefined,
-      subjectivity: subjectivityFilter || undefined,
-      tag: activeTag ?? undefined,
-      dateFrom: dateFrom
-        ? Math.floor(new Date(dateFrom).getTime() / 1000)
+      polarity: appliedSentiment || undefined,
+      subjectivity: appliedSubjectivity || undefined,
+      tag: appliedTag ?? undefined,
+      dateFrom: appliedDateFrom
+        ? Math.floor(new Date(appliedDateFrom).getTime() / 1000)
         : undefined,
-      dateTo: dateTo
-        ? Math.floor(new Date(dateTo + "T23:59:59").getTime() / 1000)
+      dateTo: appliedDateTo
+        ? Math.floor(new Date(appliedDateTo + "T23:59:59").getTime() / 1000)
         : undefined,
     };
   }
 
   // ── Effects ───────────────────────────────────────────────────────
 
-  // Re-fetch when page changes (query stays the same)
+  // Re-fetch when page changes only — keeps applied filters intact
   useEffect(() => {
     if (!currentQuery) return;
-    loadPage(currentQuery, page, buildFilters());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadPage(currentQuery, page, buildAppliedFilters());
   }, [page]);
-
-  // Re-fetch from page 1 when any filter changes
-  useEffect(() => {
-    if (!currentQuery) return;
-    setPage(1);
-    loadPage(currentQuery, 1, buildFilters());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentimentFilter, subjectivityFilter, activeTag, dateFrom, dateTo]);
 
   // ── Handlers ──────────────────────────────────────────────────────
 
   async function handleSearch(query: string) {
-    // Reset all filters on a new search
-    setSentimentFilter("");
-    setSubjectivityFilter("");
-    setActiveTag(null);
-    setDateFrom("");
-    setDateTo("");
+    // Commit pending → applied
+    setAppliedSentiment(pendingSentiment);
+    setAppliedSubjectivity(pendingSubjectivity);
+    setAppliedTag(pendingTag);
+    setAppliedDateFrom(pendingDateFrom);
+    setAppliedDateTo(pendingDateTo);
+
     setShowStats(false);
     setPage(1);
     setCurrentQuery(query);
-    // Fire immediately with clean filters
-    await loadPage(query, 1, {});
+
+    // Build filters inline — state hasn't flushed yet so read from pending
+    const filters: SearchFilters = {
+      polarity: pendingSentiment || undefined,
+      subjectivity: pendingSubjectivity || undefined,
+      tag: pendingTag ?? undefined,
+      dateFrom: pendingDateFrom
+        ? Math.floor(new Date(pendingDateFrom).getTime() / 1000)
+        : undefined,
+      dateTo: pendingDateTo
+        ? Math.floor(new Date(pendingDateTo + "T23:59:59").getTime() / 1000)
+        : undefined,
+    };
+
+    await loadPage(query, 1, filters);
   }
 
   async function handlePageChange(newPage: number) {
     setPage(newPage);
-    // The page useEffect above handles the API call
+    // page useEffect handles the API call
   }
 
   function handleReset() {
@@ -128,14 +148,14 @@ export default function Home() {
     setSearchTime(null);
     setCurrentQuery("");
     setPage(1);
-    setSentimentFilter("");
-    setSubjectivityFilter("");
-    setActiveTag(null);
+    setPendingSentiment(""); setAppliedSentiment("");
+    setPendingSubjectivity(""); setAppliedSubjectivity("");
+    setPendingTag(null); setAppliedTag(null);
+    setPendingDateFrom(""); setAppliedDateFrom("");
+    setPendingDateTo(""); setAppliedDateTo("");
     setFacetCounts([]);
     setShowStats(false);
     setError(null);
-    setDateFrom("");
-    setDateTo("");
   }
 
   // ── Pagination helper ─────────────────────────────────────────────
@@ -159,11 +179,7 @@ export default function Home() {
           className="flex items-center gap-2.5 cursor-pointer focus:outline-none"
         >
           <div className="w-8 h-8 rounded-lg flex items-center justify-center">
-            <img
-              src="/logo.jpg"
-              alt="AI/LLM Insights"
-              className="h-4 w-auto object-contain"
-            />
+            <img src="/logo.jpg" alt="AI/LLM Insights" className="h-4 w-auto object-contain" />
           </div>
           <span className="text-sm font-semibold text-gray-900">
             AI/LLM Dev Opinion Retrieval System
@@ -176,21 +192,13 @@ export default function Home() {
 
       {/* Hero + Search */}
       <div
-        className={`flex flex-col items-center px-4 transition-all duration-300 ${
-          hasResults || loading
+        className={`flex flex-col items-center px-4 transition-all duration-300 ${hasResults || loading
             ? "pt-10 pb-8"
             : "justify-center min-h-[calc(100vh-52px)]"
-        }`}
+          }`}
       >
-        <button
-          onClick={handleReset}
-          className="flex flex-col items-center mb-0 cursor-pointer"
-        >
-          <img
-            src="/logo.jpg"
-            alt="AI/LLM Insights"
-            className="mb-4 h-16 w-auto object-contain"
-          />
+        <button onClick={handleReset} className="flex flex-col items-center mb-0 cursor-pointer">
+          <img src="/logo.jpg" alt="AI/LLM Insights" className="mb-4 h-16 w-auto object-contain" />
           <h1 className="text-3xl font-bold text-gray-900 mb-8 text-center">
             Dev Opinions on AI/LLM Tools
           </h1>
@@ -199,13 +207,7 @@ export default function Home() {
 
         {results === null && !loading && !error && (
           <div className="flex flex-col items-center mt-8 text-gray-400">
-            <svg
-              className="w-10 h-10 mb-2"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
+            <svg className="w-10 h-10 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.35-4.35" />
             </svg>
@@ -229,9 +231,7 @@ export default function Home() {
 
         {results !== null && results.length === 0 && !loading && (
           <div className="text-center py-20">
-            <p className="text-sm text-gray-400">
-              No results found. Try a different query.
-            </p>
+            <p className="text-sm text-gray-400">No results found. Try a different query.</p>
           </div>
         )}
       </div>
@@ -249,16 +249,9 @@ export default function Home() {
             >
               <svg
                 className={`w-4 h-4 transition-transform duration-200 ${showStats ? "rotate-90" : ""}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
+                fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 5l7 7-7 7"
-                />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
               {showStats ? "Hide Result Statistics" : "Show Result Statistics"}
             </button>
@@ -278,6 +271,14 @@ export default function Home() {
             {/* Sidebar */}
             <div className="w-44 shrink-0">
               <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-6">
+
+                {/* Unapplied changes hint */}
+                {hasPendingChanges && (
+                  <p className="text-xs text-amber-500 text-center">
+                    Hit Search to apply filters
+                  </p>
+                )}
+
                 {/* Date Range */}
                 <div>
                   <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-2">
@@ -288,8 +289,8 @@ export default function Home() {
                       <label className="text-xs text-gray-400">From</label>
                       <input
                         type="date"
-                        value={dateFrom}
-                        onChange={(e) => setDateFrom(e.target.value)}
+                        value={pendingDateFrom}
+                        onChange={(e) => setPendingDateFrom(e.target.value)}
                         className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-600
                                    focus:outline-none focus:ring-2 focus:ring-violet-400"
                       />
@@ -298,18 +299,15 @@ export default function Home() {
                       <label className="text-xs text-gray-400">To</label>
                       <input
                         type="date"
-                        value={dateTo}
-                        onChange={(e) => setDateTo(e.target.value)}
+                        value={pendingDateTo}
+                        onChange={(e) => setPendingDateTo(e.target.value)}
                         className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-600
                                    focus:outline-none focus:ring-2 focus:ring-violet-400"
                       />
                     </div>
-                    {(dateFrom || dateTo) && (
+                    {(pendingDateFrom || pendingDateTo) && (
                       <button
-                        onClick={() => {
-                          setDateFrom("");
-                          setDateTo("");
-                        }}
+                        onClick={() => { setPendingDateFrom(""); setPendingDateTo(""); }}
                         className="text-xs text-violet-500 hover:text-violet-700 underline"
                       >
                         Clear dates
@@ -327,16 +325,13 @@ export default function Home() {
                     {(["", "positive", "negative"] as const).map((s) => (
                       <button
                         key={s || "all"}
-                        onClick={() => setSentimentFilter(s)}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${
-                          sentimentFilter === s
+                        onClick={() => setPendingSentiment(s)}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${pendingSentiment === s
                             ? "bg-violet-50 text-violet-700 font-medium"
                             : "text-gray-600 hover:bg-gray-50"
-                        }`}
+                          }`}
                       >
-                        {s === ""
-                          ? "All"
-                          : s.charAt(0).toUpperCase() + s.slice(1)}
+                        {s === "" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
                       </button>
                     ))}
                   </div>
@@ -351,16 +346,13 @@ export default function Home() {
                     {(["", "subjective", "objective"] as const).map((s) => (
                       <button
                         key={s || "all"}
-                        onClick={() => setSubjectivityFilter(s)}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${
-                          subjectivityFilter === s
+                        onClick={() => setPendingSubjectivity(s)}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors ${pendingSubjectivity === s
                             ? "bg-violet-50 text-violet-700 font-medium"
                             : "text-gray-600 hover:bg-gray-50"
-                        }`}
+                          }`}
                       >
-                        {s === ""
-                          ? "All"
-                          : s.charAt(0).toUpperCase() + s.slice(1)}
+                        {s === "" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
                       </button>
                     ))}
                   </div>
@@ -376,14 +368,11 @@ export default function Home() {
                       {allTags.map((tag) => (
                         <button
                           key={tag}
-                          onClick={() =>
-                            setActiveTag(activeTag === tag ? null : tag)
-                          }
-                          className={`text-xs px-2 py-0.5 rounded-md transition-colors ${
-                            activeTag === tag
+                          onClick={() => setPendingTag(pendingTag === tag ? null : tag)}
+                          className={`text-xs px-2 py-0.5 rounded-md transition-colors ${pendingTag === tag
                               ? "bg-violet-100 text-violet-700 font-medium"
                               : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                          }`}
+                            }`}
                         >
                           {tag}
                         </button>
@@ -399,18 +388,11 @@ export default function Home() {
               <div className="flex items-center justify-between mb-4 px-0.5">
                 <p className="text-sm text-gray-400">
                   Showing {(page - 1) * PER_PAGE + 1}–
-                  {Math.min(page * PER_PAGE, resultCount ?? 0)} of {resultCount}{" "}
-                  results
+                  {Math.min(page * PER_PAGE, resultCount ?? 0)} of {resultCount} results
                 </p>
                 {searchTime !== null && (
                   <p className="text-xs text-gray-400 flex items-center gap-1">
-                    <svg
-                      className="w-3.5 h-3.5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={2}
-                    >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <circle cx="12" cy="12" r="10" />
                       <polyline points="12 6 12 12 16 14" />
                     </svg>
@@ -444,21 +426,15 @@ export default function Home() {
                   </button>
                   {getPageNumbers(page, totalPages).map((p, i) =>
                     p === "…" ? (
-                      <span
-                        key={`ellipsis-${i}`}
-                        className="px-2 py-1.5 text-sm text-gray-400"
-                      >
-                        …
-                      </span>
+                      <span key={`ellipsis-${i}`} className="px-2 py-1.5 text-sm text-gray-400">…</span>
                     ) : (
                       <button
                         key={p}
                         onClick={() => handlePageChange(p)}
-                        className={`w-8 h-8 rounded-lg text-sm transition-colors ${
-                          page === p
+                        className={`w-8 h-8 rounded-lg text-sm transition-colors ${page === p
                             ? "bg-violet-600 text-white font-medium"
                             : "text-gray-600 hover:bg-gray-100"
-                        }`}
+                          }`}
                       >
                         {p}
                       </button>
